@@ -34,3 +34,28 @@ func TestBinaryCheckInvalidVersionConstraint(t *testing.T) {
 		t.Error("expected invalid version constraint error")
 	}
 }
+
+func TestBinaryCheckNonStringVersionRejected(t *testing.T) {
+	// `version: 1.21` unquoted parses as a float; it must not silently
+	// degrade to a presence-only check.
+	_, err := Build("binary", map[string]any{
+		"name":    "go",
+		"version": 1.21,
+	})
+
+	if err == nil {
+		t.Error("expected error for non-string version")
+	}
+}
+
+func TestBinaryCheckInvalidVersionArgsRejected(t *testing.T) {
+	for _, args := range []any{"--version", []any{42}} {
+		_, err := Build("binary", map[string]any{
+			"name":         "go",
+			"version_args": args,
+		})
+		if err == nil {
+			t.Errorf("version_args %v: expected error", args)
+		}
+	}
+}

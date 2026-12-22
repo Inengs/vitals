@@ -91,15 +91,15 @@ func runCheck(
 
 	name := fmt.Sprintf("check #%d", index+1)
 
-	if configured.Check == nil {
-		return check.Result{
-			Name:    name,
-			Status:  check.Fail,
-			Message: "check implementation is nil",
-		}
+	// Common per-check fields (label/required/timeout) apply to every type.
+	label := check.CommonLabel(configured.Config)
+	required := check.CommonRequired(configured.Config)
+	if perCheck, ok := check.CommonTimeout(configured.Config); ok {
+		timeout = perCheck
 	}
 
-	// Recover from panics so one check cannot crash the runner.
+	// Recover from panics so one check cannot crash the runner, then apply
+	// the common label/required adjustments to whatever result came out.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = check.Result{
@@ -108,7 +108,21 @@ func runCheck(
 				Message: fmt.Sprintf("check panicked: %v", recovered),
 			}
 		}
+		if label != "" {
+			result.Name = label
+		}
+		if !required && result.Status == check.Fail {
+			result.Status = check.Warn
+		}
 	}()
+
+	if configured.Check == nil {
+		return check.Result{
+			Name:    name,
+			Status:  check.Fail,
+			Message: "check implementation is nil",
+		}
+	}
 
 	// Create a timeout specifically for this check.
 	checkCtx, cancel := context.WithTimeout(ctx, timeout)

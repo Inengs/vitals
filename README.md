@@ -4,7 +4,7 @@ Vitals is a command-line tool that checks whether a repository's required tools 
 
 ## Features
 
-- Checks for binaries, Docker, environment variables, files, ports, and TCP services.
+- Checks for binaries, Docker, environment variables, files, directories, ports, and TCP/HTTP services.
 - Optional command checks, disabled unless explicitly enabled with `--allow-exec`.
 - Concurrent checks, text or JSON reports, and check-type filtering.
 - `init` scaffolding and opt-in `fix` support for files configured with `copy_from`.
@@ -65,6 +65,7 @@ Supported types and exact fields are documented in [docs/configuration.md](docs/
 - `vitals check [--json] [--config path] [--only types] [--allow-exec]` runs configured checks. `--only` accepts comma-separated check type names.
 - `vitals fix [--yes] [--config path] [--only types] [--allow-exec]` runs checks, applies available fixes, then checks again.
 - `vitals list` prints registered check types.
+- `vitals --version` prints the binary version.
 
 For JSON output, use `vitals check --json`. Command checks execute shell code from the config and are skipped by default. Only pass `--allow-exec` after reviewing and trusting the repository's configuration; it runs configured commands as your user.
 
@@ -89,7 +90,7 @@ go vet ./...
 go test -race ./...
 ```
 
-Format Go changes with `gofmt`. Contributions should include tests for behavior changes. No `LICENSE` file is currently present in this repository, so no license grant is stated here; maintainers should add the intended license before accepting external contributions.
+Format Go changes with `gofmt`. Contributions should include tests for behavior changes. Vitals is licensed under the MIT License; see [LICENSE](LICENSE).
 
 ## Documentation
 

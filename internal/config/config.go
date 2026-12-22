@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -23,7 +24,7 @@ func Load(path string) (*Config, error) {
 	}
 
 	var c Config
-	if err := yaml.Unmarshal(data, &c); err != nil {
+	if err := yaml.UnmarshalWithOptions(data, &c, yaml.DisallowUnknownField()); err != nil {
 		// parse the file
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
@@ -37,7 +38,7 @@ func Load(path string) (*Config, error) {
 // ParseBytes parses config from bytes (useful for tests).
 func ParseBytes(b []byte) (*Config, error) {
 	var c Config
-	if err := yaml.Unmarshal(b, &c); err != nil {
+	if err := yaml.UnmarshalWithOptions(b, &c, yaml.DisallowUnknownField()); err != nil {
 		return nil, err
 	}
 	if err := c.validate(); err != nil {
@@ -47,6 +48,10 @@ func ParseBytes(b []byte) (*Config, error) {
 }
 
 func (c *Config) validate() error {
+	if len(c.Checks) == 0 {
+		return errors.New("no checks defined: add at least one entry under \"checks\"")
+	}
+
 	// Walks each check, ensures it has a type field
 	for i, ck := range c.Checks {
 		t, _ := ck["type"].(string)

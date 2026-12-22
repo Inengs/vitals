@@ -46,9 +46,9 @@ func TestText(t *testing.T) {
 
 	for _, expected := range []string{
 		"Vitals Check",
-		"GO",
-		"DOCKER",
-		"DATABASE",
+		"[PASS] Go",
+		"[WARN] Docker",
+		"[FAIL] Database",
 		"Passed: 1",
 		"Warnings: 1",
 		"Failed: 1",
@@ -76,8 +76,11 @@ func TestJSON(t *testing.T) {
 		t.Errorf("Total = %d, want 3", got.Summary.Total)
 	}
 
-	if got.Results[0].Status != "Pass" {
-		t.Errorf("first status = %q, want Pass", got.Results[0].Status)
+	if got.Results[0].Status != "pass" {
+		t.Errorf("first status = %q, want pass", got.Results[0].Status)
+	}
+	if got.Version != SchemaVersion {
+		t.Errorf("version = %d, want %d", got.Version, SchemaVersion)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,15 @@ func Detect(fsys fs.FS) ([]Entry, error) {
 		if len(entries) < maxChecks {
 			entries = append(entries, e)
 		}
+	}
+	seenPorts := map[int]bool{}
+	addDocker := func() {
+		for _, e := range entries {
+			if e["type"] == "docker_running" {
+				return
+			}
+		}
+		add(Entry{"type": "docker_running"})
 	}
 	read := func(name string) ([]byte, bool) {
 		info, err := fs.Stat(fsys, name)
@@ -72,33 +82,31 @@ func Detect(fsys fs.FS) ([]Entry, error) {
 		}
 	}
 	if _, ok := read("Dockerfile"); ok {
-		add(Entry{"type": "docker_running"})
+		addDocker()
 	}
 	for _, name := range []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"} {
 		b, ok := read(name)
 		if !ok {
 			continue
 		}
-		add(Entry{"type": "docker_running"})
+		addDocker()
 		var doc map[string]any
 		if yaml.Unmarshal(b, &doc) != nil {
 			continue
 		}
 		services, _ := doc["services"].(map[string]any)
-		for _, service := range services {
-			sm, _ := service.(map[string]any)
+		serviceNames := make([]string, 0, len(services))
+		for serviceName := range services {
+			serviceNames = append(serviceNames, serviceName)
+		}
+		sort.Strings(serviceNames)
+		for _, serviceName := range serviceNames {
+			sm, _ := services[serviceName].(map[string]any)
 			ports, _ := sm["ports"].([]any)
 			for _, p := range ports {
-				s, ok := p.(string)
-				if !ok {
-					continue
-				}
-				parts := strings.Split(s, ":")
-				if len(parts) != 2 {
-					continue
-				}
-				n, err := strconv.Atoi(parts[0])
-				if err == nil && n > 0 && n <= 65535 {
+				n, ok := composeHostPort(p)
+				if ok && !seenPorts[n] {
+					seenPorts[n] = true
 					add(Entry{"type": "port_free", "port": n})
 				}
 			}
@@ -123,7 +131,7 @@ func Detect(fsys fs.FS) ([]Entry, error) {
 				keys = append(keys, k)
 			}
 		}
-		sortStrings(keys)
+		sort.Strings(keys)
 		for _, k := range keys {
 			add(Entry{"type": "env_var", "name": k, "file": ".env", "from": name})
 		}
@@ -133,12 +141,33 @@ func Detect(fsys fs.FS) ([]Entry, error) {
 	return entries, nil
 }
 
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
+// composeHostPort extracts the host port from a compose `ports` entry:
+// "8080:80", "127.0.0.1:8080:80", ranges are skipped, and the long syntax
+// {target: 80, published: 8080} is accepted.
+func composeHostPort(p any) (int, bool) {
+	parse := func(s string) (int, bool) {
+		if i := strings.Index(s, "/"); i >= 0 {
+			s = s[:i]
 		}
+		n, err := strconv.Atoi(s)
+		return n, err == nil && n > 0 && n <= 65535
 	}
+
+	switch v := p.(type) {
+	case string:
+		parts := strings.Split(v, ":")
+		if len(parts) < 2 {
+			return 0, false
+		}
+		return parse(parts[len(parts)-2])
+	case map[string]any:
+		published, ok := v["published"]
+		if !ok {
+			return 0, false
+		}
+		return parse(fmt.Sprint(published))
+	}
+	return 0, false
 }
 
 func Render(entries []Entry) ([]byte, error) {

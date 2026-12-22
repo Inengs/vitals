@@ -53,6 +53,21 @@ func TestParseBytesInvalidYAML(t *testing.T) {
 	}
 }
 
+func TestParseBytesEmptyChecks(t *testing.T) {
+	for _, input := range []string{"checks: []\n", "{}\n", ""} {
+		if _, err := ParseBytes([]byte(input)); err == nil {
+			t.Errorf("input %q: expected error for missing/empty checks", input)
+		}
+	}
+}
+
+func TestParseBytesUnknownTopLevelField(t *testing.T) {
+	input := []byte("checks:\n  - type: binary\n    name: go\nbogus_top: true\n")
+	if _, err := ParseBytes(input); err == nil {
+		t.Fatal("expected error for unknown top-level field")
+	}
+}
+
 func TestLoadMissingFile(t *testing.T) {
 	_, err := Load("file_that_does_not_exist.yaml")
 	if err == nil {

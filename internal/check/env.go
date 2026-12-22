@@ -40,14 +40,23 @@ func readEnvFile(path string) (map[string]string, error) {
 }
 
 func init() {
-	Register("env_var", func(cfg map[string]any) (Check, error) {
-		name, _ := cfg["name"].(string)
+	RegisterWithFields("env_var", []string{"name", "from", "file"}, func(cfg map[string]any) (Check, error) {
+		name, err := strField(cfg, "name")
+		if err != nil {
+			return nil, fmt.Errorf("env_var: %w", err)
+		}
 		if name == "" {
 			return nil, fmt.Errorf("env_var: missing %q", "name")
 		}
 
-		from, _ := cfg["from"].(string)
-		file, _ := cfg["file"].(string)
+		from, err := strField(cfg, "from")
+		if err != nil {
+			return nil, fmt.Errorf("env_var: %w", err)
+		}
+		file, err := strField(cfg, "file")
+		if err != nil {
+			return nil, fmt.Errorf("env_var: %w", err)
+		}
 
 		return &envCheck{
 			name: name,
@@ -88,10 +97,18 @@ func (e *envCheck) Run(ctx context.Context) Result {
 		}
 	}
 
+	hint := fmt.Sprintf("set %s in the environment or in a .env file", e.name)
+	switch {
+	case e.from != "":
+		hint = fmt.Sprintf("check %s in %s", e.name, e.from)
+	case e.file != "":
+		hint = fmt.Sprintf("check %s in %s", e.name, e.file)
+	}
+
 	return Result{
 		Name:    e.name,
 		Status:  Warn,
 		Message: "not set or empty",
-		FixHint: fmt.Sprintf("check %s in %s", e.name, e.from),
+		FixHint: hint,
 	}
 }

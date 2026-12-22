@@ -29,6 +29,14 @@ func (c *Config) BuildChecks() ([]ConfiguredCheck, error) {
 			}
 		}
 
+		if err := check.ValidateFields(name, checkConfig); err != nil {
+			return nil, fmt.Errorf("check #%d (%s): %w", i+1, name, err)
+		}
+
+		if err := check.ValidateCommonFields(checkConfig); err != nil {
+			return nil, fmt.Errorf("check #%d (%s): %w", i+1, name, err)
+		}
+
 		chk, err := check.Build(name, checkConfig)
 		if err != nil {
 			return nil, fmt.Errorf("check #%d (%s): %w", i+1, name, err)

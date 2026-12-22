@@ -17,8 +17,13 @@ type Summary struct {
 	Failed int `json:"failed"`
 }
 
+// SchemaVersion is the JSON report format version. Bump it on any
+// incompatible change to the JSON contract (field names or values).
+const SchemaVersion = 1
+
 // Report represents the complete check report.
 type Report struct {
+	Version int           `json:"version"`
 	Summary Summary       `json:"summary"`
 	Results []ResultEntry `json:"results"`
 }
@@ -35,6 +40,7 @@ type ResultEntry struct {
 // Build creates a report from the results returned by the runner.
 func Build(results []check.Result) Report {
 	report := Report{
+		Version: SchemaVersion,
 		Summary: Summary{
 			Total: len(results),
 		},
@@ -77,7 +83,7 @@ func Text(w io.Writer, results []check.Result) error {
 			&output,
 			"[%s] %s: %s\n",
 			strings.ToUpper(result.Status),
-			strings.ToUpper(result.Name),
+			result.Name,
 			result.Message,
 		)
 

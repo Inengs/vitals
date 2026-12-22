@@ -11,10 +11,10 @@ func TestStatusString(t *testing.T) {
 		status Status
 		want   string
 	}{
-		{Pass, "Pass"},
-		{Warn, "Warn"},
-		{Fail, "Fail"},
-		{Status(99), "Unknown"},
+		{Pass, "pass"},
+		{Warn, "warn"},
+		{Fail, "fail"},
+		{Status(99), "unknown"},
 	}
 
 	for _, tt := range tests {
@@ -35,6 +35,23 @@ func TestRegisterAndBuild(t *testing.T) {
 	_, err := Build(name, nil)
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
+	}
+}
+
+func TestValidateFields(t *testing.T) {
+	err := ValidateFields("binary", map[string]any{"name": "go", "bogus": 1})
+	if err == nil || !strings.Contains(err.Error(), "bogus") {
+		t.Errorf("ValidateFields(binary, bogus) = %v, want unknown-field error", err)
+	}
+
+	if err := ValidateFields("binary", map[string]any{"name": "go", "version": ">=1.22"}); err != nil {
+		t.Errorf("ValidateFields(binary, known fields) = %v, want nil", err)
+	}
+
+	// Types registered without a field list stay permissive.
+	Register("fields_test", func(map[string]any) (Check, error) { return &testCheck{}, nil })
+	if err := ValidateFields("fields_test", map[string]any{"anything": 1}); err != nil {
+		t.Errorf("ValidateFields(fields_test) = %v, want nil", err)
 	}
 }
 

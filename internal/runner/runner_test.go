@@ -128,4 +128,66 @@ func TestRunCancelledContext(t *testing.T) {
 	}
 }
 
+func TestRunLabelOverridesName(t *testing.T) {
+	configured := []config.ConfiguredCheck{
+		{
+			Config: map[string]any{"label": "Database"},
+			Check: &mockCheck{run: func(context.Context) check.Result {
+				return check.Result{Name: "db:5432", Status: check.Pass}
+			}},
+		},
+	}
+
+	results := Run(context.Background(), configured, 1, time.Second)
+	if results[0].Name != "Database" {
+		t.Errorf("Name = %q, want label Database", results[0].Name)
+	}
+}
+
+func TestRunNotRequiredDowngradesFailToWarn(t *testing.T) {
+	configured := []config.ConfiguredCheck{
+		{
+			Config: map[string]any{"required": false},
+			Check: &mockCheck{run: func(context.Context) check.Result {
+				return check.Result{Name: "optional", Status: check.Fail}
+			}},
+		},
+		{
+			Config: map[string]any{"required": true},
+			Check: &mockCheck{run: func(context.Context) check.Result {
+				return check.Result{Name: "required", Status: check.Fail}
+			}},
+		},
+	}
+
+	results := Run(context.Background(), configured, 2, time.Second)
+	if results[0].Status != check.Warn {
+		t.Errorf("optional fail: Status = %v, want Warn", results[0].Status)
+	}
+	if results[1].Status != check.Fail {
+		t.Errorf("required fail: Status = %v, want Fail", results[1].Status)
+	}
+}
+
+func TestRunPerCheckTimeout(t *testing.T) {
+	configured := []config.ConfiguredCheck{
+		{
+			Config: map[string]any{"timeout": "15ms"},
+			Check: &mockCheck{run: func(ctx context.Context) check.Result {
+				<-ctx.Done()
+				return check.Result{Name: "slow", Status: check.Pass}
+			}},
+		},
+	}
+
+	start := time.Now()
+	results := Run(context.Background(), configured, 1, 10*time.Second)
+	if results[0].Status != check.Fail {
+		t.Errorf("Status = %v, want Fail (per-check timeout)", results[0].Status)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Errorf("per-check timeout not applied, elapsed = %v", time.Since(start))
+	}
+}
+
 var _ = errors.Is

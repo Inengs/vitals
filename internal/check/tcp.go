@@ -14,39 +14,19 @@ type tcpCheck struct {
 }
 
 func init() {
-	Register("tcp_reachable", func(cfg map[string]any) (Check, error) {
-		host, _ := cfg["host"].(string)
+	RegisterWithFields("tcp_reachable", []string{"host", "port"}, func(cfg map[string]any) (Check, error) {
+		host, err := strField(cfg, "host")
+		if err != nil {
+			return nil, fmt.Errorf("tcp_reachable: %w", err)
+		}
 
 		if host == "" {
 			return nil, fmt.Errorf("tcp_reachable: missing %q", "host")
 		}
 
-		portValue, ok := cfg["port"]
-		if !ok {
-			return nil, fmt.Errorf("tcp_reachable: missing %q", "port")
-		}
-
-		// Convert the configured port into an integer.
-		var port int
-
-		switch v := portValue.(type) {
-		case int:
-			port = v
-		case int64:
-			port = int(v)
-		case uint64:
-			port = int(v)
-		case float64:
-			if v != float64(int(v)) {
-				return nil, fmt.Errorf("tcp_reachable: port must be an integer")
-			}
-			port = int(v)
-		default:
-			return nil, fmt.Errorf("tcp_reachable: port must be a number")
-		}
-
-		if port < 1 || port > 65535 {
-			return nil, fmt.Errorf("tcp_reachable: invalid port %d", port)
+		port, err := portField(cfg, "tcp_reachable")
+		if err != nil {
+			return nil, err
 		}
 
 		return &tcpCheck{

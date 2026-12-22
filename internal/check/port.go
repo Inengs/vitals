@@ -2,9 +2,11 @@ package check
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -14,38 +16,16 @@ type portCheck struct {
 }
 
 func init() {
-	Register("port_free", func(cfg map[string]any) (Check, error) {
-		portValue, ok := cfg["port"]
-
-		if !ok {
-			return nil, fmt.Errorf("port_free: missing %q", "port")
+	RegisterWithFields("port_free", []string{"host", "port"}, func(cfg map[string]any) (Check, error) {
+		port, err := portField(cfg, "port_free")
+		if err != nil {
+			return nil, err
 		}
 
-		// Convert the configured port into an integer.
-		var port int
-
-		switch v := portValue.(type) {
-		case int:
-			port = v
-		case int64:
-			port = int(v)
-		case uint64:
-			port = int(v)
-		case float64:
-			if v != float64(int(v)) {
-				return nil, fmt.Errorf("port_free: port must be an integer")
-			}
-			port = int(v)
-		default:
-			return nil, fmt.Errorf("port_free: port must be a number")
+		host, err := strField(cfg, "host")
+		if err != nil {
+			return nil, fmt.Errorf("port_free: %w", err)
 		}
-
-		// TCP ports range from 1 to 65535.
-		if port < 1 || port > 65535 {
-			return nil, fmt.Errorf("port_free: invalid port %d", port)
-		}
-
-		host, _ := cfg["host"].(string)
 
 		if host == "" {
 			host = "localhost"
@@ -56,6 +36,12 @@ func init() {
 			port: port,
 		}, nil
 	})
+}
+
+// isConnectionRefused reports whether err means nothing is listening, as
+// opposed to DNS, timeout, or unreachable-network failures.
+func isConnectionRefused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
 func (p *portCheck) Run(ctx context.Context) Result {
@@ -69,13 +55,19 @@ func (p *portCheck) Run(ctx context.Context) Result {
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 
 	if err != nil {
-		// No connection could be established.
-		// This usually means the port is free, but could also mean
-		// the host is unreachable or the connection was refused.
+		// Only a refusal proves nothing is listening. DNS failures,
+		// timeouts, and unreachable hosts say nothing about the port.
+		if isConnectionRefused(err) {
+			return Result{
+				Name:    address,
+				Status:  Pass,
+				Message: "port appears to be free",
+			}
+		}
 		return Result{
 			Name:    address,
-			Status:  Pass,
-			Message: "port appears to be free",
+			Status:  Warn,
+			Message: fmt.Sprintf("could not determine whether port is free: %v", err),
 		}
 	}
 

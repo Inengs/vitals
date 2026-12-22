@@ -37,8 +37,11 @@ type commandCheck struct {
 }
 
 func init() {
-	Register("command", func(cfg map[string]any) (Check, error) {
-		run, _ := cfg["run"].(string)
+	RegisterWithFields("command", []string{"run"}, func(cfg map[string]any) (Check, error) {
+		run, err := strField(cfg, "run")
+		if err != nil {
+			return nil, fmt.Errorf("command: %w", err)
+		}
 
 		if strings.TrimSpace(run) == "" {
 			return nil, fmt.Errorf("command: missing %q", "run")
@@ -60,6 +63,8 @@ func (c *commandCheck) Run(ctx context.Context) Result {
 
 	// Execute the command through the system shell.
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.run)
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessGroup(cmd) }
 	cmd.WaitDelay = commandWaitDelay
 	output := &cappedBuffer{limit: maxOutputBytes}
 	cmd.Stdout = output

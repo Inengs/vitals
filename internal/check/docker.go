@@ -4,14 +4,30 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+
+	"github.com/Masterminds/semver/v3"
 )
 
 // dockerCheck verifies that Docker is installed and its daemon is running.
-type dockerCheck struct{}
+type dockerCheck struct {
+	version    string
+	constraint *semver.Constraints
+}
 
 func init() {
-	Register("docker_running", func(cfg map[string]any) (Check, error) {
-		return &dockerCheck{}, nil
+	RegisterWithFields("docker_running", []string{"version"}, func(cfg map[string]any) (Check, error) {
+		version, err := strField(cfg, "version")
+		if err != nil {
+			return nil, fmt.Errorf("docker_running: %w", err)
+		}
+		if version == "" {
+			return &dockerCheck{}, nil
+		}
+		constraint, err := semver.NewConstraint(version)
+		if err != nil {
+			return nil, fmt.Errorf("docker_running: invalid version constraint %q: %w", version, err)
+		}
+		return &dockerCheck{version: version, constraint: constraint}, nil
 	})
 }
 
@@ -42,9 +58,47 @@ func (d *dockerCheck) Run(ctx context.Context) Result {
 		}
 	}
 
+	return dockerVersionResult(summarize(string(out), 64), d.version, d.constraint)
+}
+
+// dockerVersionResult evaluates the reported server version against the
+// optional constraint. It is split out so tests need no Docker daemon.
+func dockerVersionResult(serverVersion, want string, constraint *semver.Constraints) Result {
+	if constraint == nil {
+		return Result{
+			Name:    "docker_running",
+			Status:  Pass,
+			Message: fmt.Sprintf("Docker daemon is running (server %s)", serverVersion),
+		}
+	}
+
+	extracted, err := extractVersion(serverVersion)
+	if err != nil {
+		return Result{
+			Name:    "docker_running",
+			Status:  Warn,
+			Message: fmt.Sprintf("could not parse Docker server version %q", serverVersion),
+		}
+	}
+	ver, err := semver.NewVersion(extracted)
+	if err != nil {
+		return Result{
+			Name:    "docker_running",
+			Status:  Warn,
+			Message: fmt.Sprintf("could not parse Docker server version %q: %v", serverVersion, err),
+		}
+	}
+
+	if constraint.Check(ver) {
+		return Result{
+			Name:    "docker_running",
+			Status:  Pass,
+			Message: fmt.Sprintf("Docker daemon is running (server %s, satisfies %s)", serverVersion, want),
+		}
+	}
 	return Result{
 		Name:    "docker_running",
-		Status:  Pass,
-		Message: fmt.Sprintf("Docker daemon is running (server %s)", summarize(string(out), 20)),
+		Status:  Fail,
+		Message: fmt.Sprintf("Docker daemon is running (server %s, wanted %s)", serverVersion, want),
 	}
 }

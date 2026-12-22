@@ -17,13 +17,19 @@ type binaryCheck struct {
 }
 
 func init() {
-	Register("binary", func(cfg map[string]any) (Check, error) {
-		name, _ := cfg["name"].(string)
+	RegisterWithFields("binary", []string{"name", "version", "version_args"}, func(cfg map[string]any) (Check, error) {
+		name, err := strField(cfg, "name")
+		if err != nil {
+			return nil, fmt.Errorf("binary: %w", err)
+		}
 		if strings.TrimSpace(name) == "" {
 			return nil, fmt.Errorf("binary: missing or invalid name")
 		}
 
-		version, _ := cfg["version"].(string)
+		version, err := strField(cfg, "version")
+		if err != nil {
+			return nil, fmt.Errorf("binary: %w", err)
+		}
 
 		if version != "" {
 			if _, err := semver.NewConstraint(version); err != nil {
@@ -33,14 +39,21 @@ func init() {
 
 		var versionArgs []string
 
-		if args, ok := cfg["version_args"].([]any); ok {
-			for _, arg := range args {
-				value, ok := arg.(string)
-				if !ok {
-					return nil, fmt.Errorf("binary: version_args must contain strings")
-				}
+		if raw, present := cfg["version_args"]; present && raw != nil {
+			switch args := raw.(type) {
+			case []string:
+				versionArgs = append(versionArgs, args...)
+			case []any:
+				for _, arg := range args {
+					value, ok := arg.(string)
+					if !ok {
+						return nil, fmt.Errorf("binary: version_args must contain strings")
+					}
 
-				versionArgs = append(versionArgs, value)
+					versionArgs = append(versionArgs, value)
+				}
+			default:
+				return nil, fmt.Errorf("binary: version_args must be a list of strings")
 			}
 		}
 
